@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07120f">
+<title>Рандонавт</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;800&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ночная вылазка, немного мистики, но инструмент рабочий
+   IDEA: экран старого радара / пеленгатора
+   PICTURE: круглый радар с облаком случайных точек и найденной целью
+   COLOUR and TYPE: глубокий зелёно-чёрный, фосфорный зелёный, малиновый для войда; Unbounded + Manrope
+   LAYOUT: заголовок, радар, настройки, кнопка, карточка цели, навигация, журнал */
+:root{--bg:#07120f;--bg2:#0d1f1a;--line:#1d3a31;--ink:#e3f5ec;--dim:#86a99b;--ph:#46f0a0;--void:#ff4f7b;--ano:#ffc94a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.5 Manrope,system-ui,sans-serif;padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));max-width:560px;margin:0 auto;overflow-x:clip}
+h1{font:800 34px/1.05 Unbounded,sans-serif;margin:20px 0 4px;letter-spacing:-.5px}
+h1 span{color:var(--ph)}
+h2{font:500 18px/1.2 Unbounded,sans-serif;margin:0 0 12px}
+.sub{color:var(--dim);margin:0 0 16px;font-size:14px}
+.radar{position:relative;aspect-ratio:1;width:100%;border-radius:50%;background:radial-gradient(circle,#0f2a22 0,#081814 70%);box-shadow:0 0 0 1px var(--line),0 0 60px #46f0a01a inset}
+.radar canvas{position:absolute;inset:0;width:100%;height:100%}
+.status{position:absolute;left:0;right:0;bottom:16%;text-align:center;font-size:13px;color:var(--dim);pointer-events:none}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:14px}
+label{display:block;font-size:13px;color:var(--dim);margin:0 0 6px}
+input[type=text]{width:100%;font:inherit;font-size:16px;color:var(--ink);background:#06100d;border:1px solid var(--line);border-radius:12px;padding:12px}
+input:focus-visible,button:focus-visible{outline:2px solid var(--ph);outline-offset:2px}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.seg button{min-height:44px;font:600 13px Manrope,sans-serif;color:var(--dim);background:#06100d;border:1px solid var(--line);border-radius:12px;padding:6px 2px}
+.seg button[aria-pressed=true]{color:#04130d;background:var(--ph);border-color:var(--ph)}
+.seg button[data-t=void][aria-pressed=true]{background:var(--void);border-color:var(--void)}
+.seg button[data-t=anomaly][aria-pressed=true]{background:var(--ano);border-color:var(--ano)}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.row b{font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--ph);height:32px}
+.go{display:block;width:100%;min-height:58px;margin-top:14px;font:800 17px Unbounded,sans-serif;color:#04130d;background:var(--ph);border:0;border-radius:18px;box-shadow:0 8px 30px #46f0a040}
+.go:disabled{opacity:.45}
+.btn{min-height:44px;font:600 14px Manrope,sans-serif;color:var(--ink);background:#06100d;border:1px solid var(--line);border-radius:12px;padding:8px 12px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.btns>*{flex:1 1 30%}
+.big{font:800 clamp(30px,10vw,44px)/1 Unbounded,sans-serif;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--ph);color:#04130d}
+.coords{font:600 15px ui-monospace,monospace;color:var(--dim);margin-top:6px;overflow-wrap:anywhere}
+.nav{display:grid;grid-template-columns:110px minmax(0,1fr);gap:16px;align-items:center}
+.arrow{width:110px;height:110px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;background:#06100d}
+.arrow svg{width:70px;height:70px;transition:transform .25s}
+.hint{font-size:13px;color:var(--dim);margin:8px 0 0}
+.arrived{display:none;margin-top:12px;padding:12px;border-radius:12px;background:#46f0a022;color:var(--ph);font-weight:700}
+.log{list-style:none;margin:0;padding:0}
+.log li{border-top:1px solid var(--line);padding:10px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.log small{color:var(--dim);display:block}
+.x{background:none;border:0;color:var(--dim);font-size:20px;width:44px;height:44px}
+.hide{display:none}
+@media(prefers-reduced-motion:reduce){.arrow svg{transition:none}}
+</style>
+</head>
+<body>
+<h1>Рандо<span>навт</span></h1>
+<p class="sub">Случайная точка рядом с тобой. Задай намерение, выбери тип и иди смотреть, что там.</p>
+
+<div class="radar"><canvas id="cv"></canvas><div class="status" id="st">Ищу твоё местоположение…</div></div>
+
+<div class="card">
+  <label for="intent">Намерение</label>
+  <input type="text" id="intent" placeholder="Например: найти что-то синее" maxlength="80">
+  <div style="height:14px"></div>
+  <label>Тип точки</label>
+  <div class="seg" id="seg">
+    <button data-t="attractor" aria-pressed="true">Аттрактор</button>
+    <button data-t="void" aria-pressed="false">Войд</button>
+    <button data-t="anomaly" aria-pressed="false">Аномалия</button>
+    <button data-t="random" aria-pressed="false">Случайная</button>
+  </div>
+  <p class="hint" id="typeHint"></p>
+  <div style="height:8px"></div>
+  <div class="row"><label for="rad">Радиус поиска</label><b id="radV">1,5 км</b></div>
+  <input type="range" id="rad" min="300" max="10000" step="100" value="1500">
+</div>
+
+<button class="go" id="go" disabled>Сгенерировать точку</button>
+
+<div class="card hide" id="manual">
+  <label for="man">Нет геолокации? Вставь свои координаты</label>
+  <input type="text" id="man" placeholder="54.1931, 37.6173" inputmode="decimal">
+  <div class="btns"><button class="btn" id="manOk">Использовать</button><button class="btn" id="retry">Ещё раз GPS</button></div>
+</div>
+
+<div class="card hide" id="res">
+  <div class="row"><span class="tag" id="rTag">Аттрактор</span><small style="color:var(--dim)" id="rTime"></small></div>
+  <div class="big" id="rDist" style="margin-top:12px">—</div>
+  <div class="coords" id="rCoords"></div>
+  <p class="hint" id="rInfo"></p>
+  <div class="btns">
+    <a class="btn" id="gmap" target="_blank" rel="noopener">Google Карты</a>
+    <a class="btn" id="ymap" target="_blank" rel="noopener">Яндекс Карты</a>
+    <button class="btn" id="copy">Копировать</button>
+  </div>
+</div>
+
+<div class="card hide" id="navc">
+  <h2>Навигация</h2>
+  <div class="nav">
+    <div class="arrow"><svg viewBox="0 0 70 70" id="arr"><path d="M35 4 L54 60 L35 48 L16 60 Z" fill="#46f0a0"/></svg></div>
+    <div><div class="big" id="nDist">—</div><div class="hint" id="nDir"></div></div>
+  </div>
+  <div class="btns"><button class="btn" id="compass">Включить компас</button></div>
+  <div class="arrived" id="arrived">Ты на месте. Осмотрись внимательно и запиши, что нашёл.</div>
+  <div style="height:10px"></div>
+  <label for="note">Что нашёл</label>
+  <input type="text" id="note" placeholder="Запиши находку" maxlength="140">
+</div>
+
+<div class="card">
+  <h2>Журнал вылазок</h2>
+  <ul class="log" id="log"></ul>
+  <p class="hint" id="logEmpty">Пока пусто. Первая точка появится здесь.</p>
+</div>
+
+<p class="hint" style="margin-top:16px">Не лезь на частную территорию и стройки, ночью и в глухие места один не ходи. Если точка выглядит стрёмно, просто сгенерируй новую.</p>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d');
+const HINTS={attractor:'Место, где случайные точки сбились в кучу плотнее всего.',void:'Место, где случайных точек почти нет: «пустота».',anomaly:'Самое сильное отклонение от нормы: аттрактор или войд, что сильнее.',random:'Просто одна случайная точка в радиусе.'};
+const NAMES={attractor:'Аттрактор',void:'Войд',anomaly:'Аномалия',random:'Случайная'};
+const COL={attractor:'#46f0a0',void:'#ff4f7b',random:'#46f0a0'};
+let me=null,heading=null,type='attractor',R=1500,pts=[],target=null,sweep=0,store=null;
+try{store=window.localStorage;store.setItem('_t','1')}catch(e){store=null}
+
+const fmtD=m=>m<1000?Math.round(m)+' м':(m/1000).toFixed(m<10000?2:1).replace('.',',')+' км';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---- случайность: криптографический генератор браузера
+const buf=new Uint32Array(4096);let bi=buf.length;
+const rnd=()=>{if(bi>=buf.length){crypto.getRandomValues(buf);bi=0}return buf[bi++]/4294967296};
+
+// ---- метры <-> координаты
+const toLL=(x,y)=>({lat:me.lat+y/111320,lon:me.lon+x/(111320*Math.cos(me.lat*Math.PI/180))});
+function dist(a,b){const r=6371000,t=Math.PI/180,dl=(b.lat-a.lat)*t,dn=(b.lon-a.lon)*t;const h=Math.sin(dl/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dn/2)**2;return 2*r*Math.asin(Math.sqrt(h))}
+function bearing(a,b){const t=Math.PI/180,y=Math.sin((b.lon-a.lon)*t)*Math.cos(b.lat*t),x=Math.cos(a.lat*t)*Math.sin(b.lat*t)-Math.sin(a.lat*t)*Math.cos(b.lat*t)*Math.cos((b.lon-a.lon)*t);return(Math.atan2(y,x)/t+360)%360}
+const DIRS=['север','северо-восток','восток','юго-восток','юг','юго-запад','запад','северо-запад'];
+
+// ---- генерация
+function generate(){
+  const N=Math.round(Math.min(4000,600+R/3));
+  pts=[];
+  for(let i=0;i<N;i++){const a=rnd()*2*Math.PI,r=R*Math.sqrt(rnd());pts.push([r*Math.cos(a),r*Math.sin(a)])}
+  if(type==='random'){const p=pts[Math.floor(rnd()*N)];return finish('random',p[0],p[1],null,R/12)}
+  const kr=R/9,exp=N*(kr*kr)/(R*R),G=36;let best=null,worst=null;
+  for(let gx=0;gx<G;gx++)for(let gy=0;gy<G;gy++){
+    const cx=-R+(gx+.5)*2*R/G,cy=-R+(gy+.5)*2*R/G;
+    if(Math.hypot(cx,cy)>R-kr)continue;
+    let c=0,sx=0,sy=0;
+    for(const p of pts){const dx=p[0]-cx,dy=p[1]-cy;if(dx*dx+dy*dy<kr*kr){c++;sx+=p[0];sy+=p[1]}}
+    if(!best||c>best.c)best={c,x:c?sx/c:cx,y:c?sy/c:cy};
+    if(!worst||c<worst.c)worst={c,x:cx,y:cy};
+  }
+  const z=c=>(c-exp)/Math.sqrt(exp);
+  let kind=type;
+  if(type==='anomaly')kind=Math.abs(z(best.c))>=Math.abs(z(worst.c))?'attractor':'void';
+  const p=kind==='attractor'?best:worst;
+  return finish(kind,p.x,p.y,{power:p.c/exp,z:z(p.c),c:p.c,exp},kr);
+}
+function finish(kind,x,y,stats,kr){
+  const ll=toLL(x,y);
+  target={...ll,x,y,kind,asked:type,stats,kr,intent:$('intent').value.trim(),t:Date.now(),note:''};
+  showResult();saveLog();
+}
+
+// ---- радар
+function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;ctx.setTransform(d,0,0,d,0,0)}
+new ResizeObserver(size).observe(cv);
+function draw(){
+  const W=cv.clientWidth,c=W/2,s=(W/2-14)/R;
+  ctx.clearRect(0,0,W,W);
+  ctx.strokeStyle='#1d3a31';ctx.lineWidth=1;
+  for(let i=1;i<=4;i++){ctx.beginPath();ctx.arc(c,c,(W/2-14)*i/4,0,7);ctx.stroke()}
+  ctx.beginPath();ctx.moveTo(c,14);ctx.lineTo(c,W-14);ctx.moveTo(14,c);ctx.lineTo(W-14,c);ctx.stroke();
+  ctx.fillStyle='#86a99b';ctx.font='600 11px Manrope,sans-serif';ctx.textAlign='center';ctx.fillText('С',c,12);
+  // луч
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)sweep+=.025;
+  const g=ctx.createConicGradient?ctx.createConicGradient(sweep,c,c):null;
+  if(g){g.addColorStop(0,'#46f0a033');g.addColorStop(.12,'#46f0a000');g.addColorStop(1,'#46f0a000');ctx.fillStyle=g;ctx.beginPath();ctx.arc(c,c,W/2-14,0,7);ctx.fill()}
+  // точки
+  ctx.fillStyle='#46f0a070';
+  for(const p of pts){ctx.fillRect(c+p[0]*s-1,c-p[1]*s-1,2,2)}
+  // цель
+  if(target){
+    const tx=c+target.x*s,ty=c-target.y*s,col=COL[target.kind];
+    const pulse=(Date.now()/900)%1;
+    ctx.strokeStyle=col;ctx.lineWidth=2;ctx.globalAlpha=1-pulse;
+    ctx.beginPath();ctx.arc(tx,ty,target.kr*s*(.6+pulse*.8),0,7);ctx.stroke();ctx.globalAlpha=1;
+    ctx.beginPath();ctx.arc(tx,ty,target.kr*s,0,7);ctx.setLineDash([4,4]);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle=col;ctx.beginPath();ctx.arc(tx,ty,6,0,7);ctx.fill();
+  }
+  // ты
+  if(me){ctx.fillStyle='#e3f5ec';ctx.beginPath();ctx.arc(c,c,5,0,7);ctx.fill();ctx.strokeStyle='#e3f5ec55';ctx.beginPath();ctx.arc(c,c,10,0,7);ctx.stroke()}
+  requestAnimationFrame(draw);
+}
+size();requestAnimationFrame(draw);
+
+// ---- UI
+function showResult(){
+  const t=target,d=dist(me,t);
+  $('res').classList.remove('hide');$('navc').classList.remove('hide');
+  $('rTag').textContent=NAMES[t.kind]+(t.asked==='anomaly'?' (аномалия)':'');
+  $('rTag').style.background=COL[t.kind];
+  $('rTime').textContent=new Date(t.t).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+  $('rDist').textContent=fmtD(d);
+  $('rCoords').textContent=t.lat.toFixed(6)+', '+t.lon.toFixed(6);
+  $('rInfo').textContent=t.stats?`Сила ${t.stats.power.toFixed(2)}×, z = ${t.stats.z.toFixed(2)}. В круге ${t.stats.c} точек при норме ~${t.stats.exp.toFixed(1)}.`:'Чистый случай, без анализа плотности.';
+  $('gmap').href=`https://www.google.com/maps/search/?api=1&query=${t.lat},${t.lon}`;
+  $('ymap').href=`https://yandex.ru/maps/?pt=${t.lon},${t.lat}&z=17&l=map`;
+  $('note').value=t.note||'';$('arrived').style.display='none';
+  updNav();$('res').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function updNav(){
+  if(!target||!me)return;
+  const d=dist(me,target),b=bearing(me,target);
+  $('nDist').textContent=fmtD(d);
+  $('nDir').textContent='Направление: '+DIRS[Math.round(b/45)%8]+' ('+Math.round(b)+'°)'+(heading==null?'. Стрелка показывает от севера, включи компас.':'');
+  $('arr').style.transform=`rotate(${b-(heading||0)}deg)`;
+  if(d<30){if($('arrived').style.display!=='block'){$('arrived').style.display='block';try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}}
+}
+
+function setMe(lat,lon,acc){
+  me={lat,lon};$('go').disabled=false;
+  $('st').textContent=acc?`GPS ок, точность ±${Math.round(acc)} м`:'Координаты заданы вручную';
+  updNav();
+}
+function startGPS(){
+  if(!navigator.geolocation){noGPS('Браузер не даёт геолокацию');return}
+  $('st').textContent='Ищу твоё местоположение…';
+  navigator.geolocation.watchPosition(p=>{$('manual').classList.add('hide');setMe(p.coords.latitude,p.coords.longitude,p.coords.accuracy)},
+    e=>noGPS(e.code===1?'Доступ к геолокации запрещён':'Не удалось получить GPS'),{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+}
+function noGPS(msg){if(!me)$('st').textContent=msg;$('manual').classList.remove('hide')}
+$('retry').onclick=startGPS;
+$('manOk').onclick=()=>{const m=$('man').value.match(/(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)/);if(!m){$('man').focus();return}setMe(+m[1],+m[2],0)};
+
+$('seg').onclick=e=>{const b=e.target.closest('button');if(!b)return;type=b.dataset.t;for(const x of $('seg').children)x.setAttribute('aria-pressed',x===b);$('typeHint').textContent=HINTS[type];try{store&&store.setItem('rn_type',type)}catch(e){}};
+$('rad').oninput=()=>{R=+$('rad').value;$('radV').textContent=fmtD(R);try{store&&store.setItem('rn_r',R)}catch(e){}};
+$('go').onclick=()=>{if(!me)return;$('go').textContent='Считаю…';setTimeout(()=>{generate();$('go').textContent='Сгенерировать заново'},30)};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('rCoords').textContent);$('copy').textContent='Скопировано'}catch(e){$('copy').textContent='Не вышло'}setTimeout(()=>$('copy').textContent='Копировать',1500)};
+
+// ---- компас
+function onOri(e){let h=null;if(e.webkitCompassHeading!=null)h=e.webkitCompassHeading;else if(e.absolute&&e.alpha!=null)h=360-e.alpha;if(h!=null){heading=h;updNav()}}
+$('compass').onclick=async()=>{
+  try{if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted')throw 0}
+    window.addEventListener('deviceorientationabsolute',onOri);window.addEventListener('deviceorientation',onOri);$('compass').textContent='Компас включён'}
+  catch(e){$('compass').textContent='Компас недоступен'}
+};
+
+// ---- журнал
+let log=[];try{log=JSON.parse(store&&store.getItem('rn_log')||'[]')}catch(e){log=[]}
+function saveLog(){const i=log.findIndex(x=>x.t===target.t);const rec={t:target.t,kind:target.kind,asked:target.asked,lat:target.lat,lon:target.lon,intent:target.intent,note:target.note,power:target.stats?target.stats.power:null};if(i<0)log.unshift(rec);else log[i]=rec;log=log.slice(0,50);try{store&&store.setItem('rn_log',JSON.stringify(log))}catch(e){}renderLog()}
+function renderLog(){
+  $('logEmpty').style.display=log.length?'none':'block';
+  $('log').innerHTML=log.map((x,i)=>`<li><div><b>${esc(NAMES[x.kind])}</b>${x.power?' · '+x.power.toFixed(2)+'×':''}<small>${new Date(x.t).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}${x.intent?' · «'+esc(x.intent)+'»':''}</small>${x.note?`<small>Нашёл: ${esc(x.note)}</small>`:''}<a class="hint" style="color:var(--ph)" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${+x.lat},${+x.lon}">${(+x.lat).toFixed(5)}, ${(+x.lon).toFixed(5)}</a></div><button class="x" data-i="${i}" aria-label="Удалить">×</button></li>`).join('');
+}
+$('log').onclick=e=>{const b=e.target.closest('.x');if(!b)return;log.splice(+b.dataset.i,1);try{store&&store.setItem('rn_log',JSON.stringify(log))}catch(e){}renderLog()};
+$('note').oninput=()=>{if(!target)return;target.note=$('note').value;saveLog()};
+
+// ---- старт
+try{const t=store&&store.getItem('rn_type');if(t&&HINTS[t])type=t;const r=+(store&&store.getItem('rn_r'));if(r>=300&&r<=10000)R=r}catch(e){}
+for(const x of $('seg').children)x.setAttribute('aria-pressed',x.dataset.t===type);
+$('typeHint').textContent=HINTS[type];$('rad').value=R;$('radV').textContent=fmtD(R);
+renderLog();startGPS();
+}
+</script>
+</body>
+</html>
