@@ -86,6 +86,7 @@ input[type=range]{width:100%;accent-color:var(--ph);height:32px}
   <label for="man">Нет геолокации? Вставь свои координаты</label>
   <input type="text" id="man" placeholder="54.1931, 37.6173" inputmode="decimal">
   <div class="btns"><button class="btn" id="manOk">Использовать</button><button class="btn" id="retry">Ещё раз GPS</button></div>
+  <p class="hint" id="gpsHelp"></p>
 </div>
 
 <div class="card hide" id="res">
@@ -131,7 +132,7 @@ const COL={attractor:'#46f0a0',void:'#ff4f7b',random:'#46f0a0'};
 let me=null,heading=null,type='attractor',R=1500,pts=[],target=null,sweep=0,store=null;
 try{store=window.localStorage;store.setItem('_t','1')}catch(e){store=null}
 
-const fmtD=m=>m<1000?Math.round(m)+' м':(m/1000).toFixed(m<10000?2:1).replace('.',',')+' км';
+const fmtD=m=>m<1000?Math.round(m)+' м':String(+(m/1000).toFixed(m<10000?2:1)).replace('.',',')+' км';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // ---- случайность: криптографический генератор браузера
@@ -238,7 +239,14 @@ function startGPS(){
   navigator.geolocation.watchPosition(p=>{$('manual').classList.add('hide');setMe(p.coords.latitude,p.coords.longitude,p.coords.accuracy)},
     e=>noGPS(e.code===1?'Доступ к геолокации запрещён':'Не удалось получить GPS'),{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
 }
-function noGPS(msg){if(!me)$('st').textContent=msg;$('manual').classList.remove('hide')}
+function noGPS(msg){
+  if(!me)$('st').textContent=msg;$('manual').classList.remove('hide');
+  let h='';
+  if(!window.isSecureContext)h='Страница открыта не по https — браузер не даст геолокацию. Открой ссылку github.io в Safari.';
+  else if(window.top!==window)h='Страница открыта внутри другого приложения. Открой ссылку прямо в Safari.';
+  else if(/запрещ/.test(msg))h='Разреши: «аА» в адресной строке → Настройки веб-сайта → Геопозиция → Разрешить. И проверь Настройки → Конфиденциальность → Службы геолокации → Сайты Safari. Потом нажми «Ещё раз GPS».';
+  $('gpsHelp').textContent=h;
+}
 $('retry').onclick=startGPS;
 $('manOk').onclick=()=>{const m=$('man').value.match(/(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)/);if(!m){$('man').focus();return}setMe(+m[1],+m[2],0)};
 
