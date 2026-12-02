@@ -7,12 +7,8 @@
 <title>Рандонавт</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;800&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
-/* VOICE: ночная вылазка, немного мистики, но инструмент рабочий
-   IDEA: экран старого радара / пеленгатора
-   PICTURE: круглый радар с облаком случайных точек и найденной целью
-   COLOUR and TYPE: глубокий зелёно-чёрный, фосфорный зелёный, малиновый для войда; Unbounded + Manrope
-   LAYOUT: заголовок, радар, настройки, кнопка, карточка цели, навигация, журнал */
 :root{--bg:#07120f;--bg2:#0d1f1a;--line:#1d3a31;--ink:#e3f5ec;--dim:#86a99b;--ph:#46f0a0;--void:#ff4f7b;--ano:#ffc94a}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;background:var(--bg);color:var(--ink)}
@@ -21,9 +17,17 @@ h1{font:800 34px/1.05 Unbounded,sans-serif;margin:20px 0 4px;letter-spacing:-.5p
 h1 span{color:var(--ph)}
 h2{font:500 18px/1.2 Unbounded,sans-serif;margin:0 0 12px}
 .sub{color:var(--dim);margin:0 0 16px;font-size:14px}
-.radar{position:relative;aspect-ratio:1;width:100%;border-radius:50%;background:radial-gradient(circle,#0f2a22 0,#081814 70%);box-shadow:0 0 0 1px var(--line),0 0 60px #46f0a01a inset}
-.radar canvas{position:absolute;inset:0;width:100%;height:100%}
-.status{position:absolute;left:0;right:0;bottom:16%;text-align:center;font-size:13px;color:var(--dim);pointer-events:none}
+.mapbox{position:relative;height:62vh;min-height:340px;max-height:620px;border-radius:22px;overflow:hidden;border:1px solid var(--line);background:#0b1a16}
+#map{position:absolute;inset:0}
+.dark-tiles{filter:invert(.92) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6)}
+.status{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:900;max-width:calc(100% - 24px);font-size:13px;font-weight:600;color:var(--ink);background:#07120fdd;border:1px solid var(--line);border-radius:99px;padding:7px 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.leaflet-container{font-family:Manrope,sans-serif;background:#0b1a16}
+.leaflet-control-layers,.leaflet-bar a{background:#0d1f1a!important;color:var(--ink)!important;border-color:var(--line)!important}
+.leaflet-control-layers{border-radius:12px!important;border:1px solid var(--line)!important}
+.leaflet-control-layers-expanded{padding:8px 12px}
+.leaflet-control-attribution{font-size:10px;background:#07120fcc!important;color:var(--dim)!important}
+.leaflet-control-attribution a{color:var(--dim)!important}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#0d1f1a;color:var(--ink)}
 .card{background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:14px}
 label{display:block;font-size:13px;color:var(--dim);margin:0 0 6px}
 input[type=text]{width:100%;font:inherit;font-size:16px;color:var(--ink);background:#06100d;border:1px solid var(--line);border-radius:12px;padding:12px}
@@ -36,6 +40,8 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--ph);outline-off
 .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .row b{font-variant-numeric:tabular-nums;white-space:nowrap}
 input[type=range]{width:100%;accent-color:var(--ph);height:32px}
+.chk{display:flex;gap:10px;align-items:center;margin-top:8px;font-size:14px;color:var(--ink)}
+.chk input{width:22px;height:22px;accent-color:var(--ph)}
 .go{display:block;width:100%;min-height:58px;margin-top:14px;font:800 17px Unbounded,sans-serif;color:#04130d;background:var(--ph);border:0;border-radius:18px;box-shadow:0 8px 30px #46f0a040}
 .go:disabled{opacity:.45}
 .btn{min-height:44px;font:600 14px Manrope,sans-serif;color:var(--ink);background:#06100d;border:1px solid var(--line);border-radius:12px;padding:8px 12px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
@@ -61,7 +67,7 @@ input[type=range]{width:100%;accent-color:var(--ph);height:32px}
 <h1>Рандо<span>навт</span></h1>
 <p class="sub">Случайная точка рядом с тобой. Задай намерение, выбери тип и иди смотреть, что там.</p>
 
-<div class="radar"><canvas id="cv"></canvas><div class="status" id="st">Ищу твоё местоположение…</div></div>
+<div class="mapbox"><div id="map"></div><div class="status" id="st">Ищу твоё местоположение…</div></div>
 
 <div class="card">
   <label for="intent">Намерение</label>
@@ -78,6 +84,7 @@ input[type=range]{width:100%;accent-color:var(--ph);height:32px}
   <div style="height:8px"></div>
   <div class="row"><label for="rad">Радиус поиска</label><b id="radV">1,5 км</b></div>
   <input type="range" id="rad" min="300" max="10000" step="100" value="1500">
+  <label class="chk"><input type="checkbox" id="noWater" checked> Не ставить точки в воду</label>
 </div>
 
 <button class="go" id="go" disabled>Сгенерировать точку</button>
@@ -107,7 +114,7 @@ input[type=range]{width:100%;accent-color:var(--ph);height:32px}
     <div class="arrow"><svg viewBox="0 0 70 70" id="arr"><path d="M35 4 L54 60 L35 48 L16 60 Z" fill="#46f0a0"/></svg></div>
     <div><div class="big" id="nDist">—</div><div class="hint" id="nDir"></div></div>
   </div>
-  <div class="btns"><button class="btn" id="compass">Включить компас</button></div>
+  <div class="btns"><button class="btn" id="compass">Включить компас</button><button class="btn" id="follow">Где я на карте</button></div>
   <div class="arrived" id="arrived">Ты на месте. Осмотрись внимательно и запиши, что нашёл.</div>
   <div style="height:10px"></div>
   <label for="note">Что нашёл</label>
@@ -122,14 +129,14 @@ input[type=range]{width:100%;accent-color:var(--ph);height:32px}
 
 <p class="hint" style="margin-top:16px">Не лезь на частную территорию и стройки, ночью и в глухие места один не ходи. Если точка выглядит стрёмно, просто сгенерируй новую.</p>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
-const cv=$('cv'),ctx=cv.getContext('2d');
 const HINTS={attractor:'Место, где случайные точки сбились в кучу плотнее всего.',void:'Место, где случайных точек почти нет: «пустота».',anomaly:'Самое сильное отклонение от нормы: аттрактор или войд, что сильнее.',random:'Просто одна случайная точка в радиусе.'};
 const NAMES={attractor:'Аттрактор',void:'Войд',anomaly:'Аномалия',random:'Случайная'};
 const COL={attractor:'#46f0a0',void:'#ff4f7b',random:'#46f0a0'};
-let me=null,heading=null,type='attractor',R=1500,pts=[],target=null,sweep=0,store=null;
+let me=null,acc=0,heading=null,type='attractor',R=1500,pts=[],target=null,store=null,busy=false;
 try{store=window.localStorage;store.setItem('_t','1')}catch(e){store=null}
 
 const fmtD=m=>m<1000?Math.round(m)+' м':String(+(m/1000).toFixed(m<10000?2:1)).replace('.',',')+' км';
@@ -145,64 +152,107 @@ function dist(a,b){const r=6371000,t=Math.PI/180,dl=(b.lat-a.lat)*t,dn=(b.lon-a.
 function bearing(a,b){const t=Math.PI/180,y=Math.sin((b.lon-a.lon)*t)*Math.cos(b.lat*t),x=Math.cos(a.lat*t)*Math.sin(b.lat*t)-Math.sin(a.lat*t)*Math.cos(b.lat*t)*Math.cos((b.lon-a.lon)*t);return(Math.atan2(y,x)/t+360)%360}
 const DIRS=['север','северо-восток','восток','юго-восток','юг','юго-запад','запад','северо-запад'];
 
-// ---- генерация
-function generate(){
+// ---- карта
+const M={};
+if(window.L){
+  M.map=L.map('map',{preferCanvas:true,zoomControl:true,attributionControl:true}).setView([41.0,29.0],11);
+  const osm='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+  const dark=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:osm,className:'dark-tiles'});
+  const light=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:osm});
+  const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri, Maxar'});
+  let base='dark';try{base=store&&store.getItem('rn_base')||'dark'}catch(e){}
+  const layers={'Тёмная':dark,'Светлая':light,'Спутник':sat};
+  ({dark,light,sat}[base]||dark).addTo(M.map);
+  L.control.layers(layers,null,{position:'topright'}).addTo(M.map);
+  M.map.on('baselayerchange',e=>{const k={'Тёмная':'dark','Светлая':'light','Спутник':'sat'}[e.name];try{store&&store.setItem('rn_base',k)}catch(x){}});
+  M.dots=L.layerGroup().addTo(M.map);
+  M.tg=L.layerGroup().addTo(M.map);
+}
+function mapMe(){
+  if(!M.map||!me)return;
+  const ll=[me.lat,me.lon];
+  if(!M.me){
+    M.acc=L.circle(ll,{radius:acc||1,color:'#e3f5ec',weight:1,opacity:.4,fillOpacity:.08}).addTo(M.map);
+    M.me=L.circleMarker(ll,{radius:7,color:'#07120f',weight:3,fillColor:'#e3f5ec',fillOpacity:1}).addTo(M.map);
+    M.ring=L.circle(ll,{radius:R,color:'#46f0a0',weight:1.5,dashArray:'6 6',fill:false}).addTo(M.map);
+    M.map.fitBounds(M.ring.getBounds(),{padding:[16,16]});
+  }else{M.me.setLatLng(ll);M.acc.setLatLng(ll).setRadius(acc||1);M.ring.setLatLng(ll)}
+}
+function mapResult(){
+  if(!M.map)return;
+  M.ring.setRadius(R);
+  M.dots.clearLayers();M.tg.clearLayers();
+  for(const p of pts){const q=toLL(p[0],p[1]);L.circleMarker([q.lat,q.lon],{radius:1.6,stroke:false,fillColor:'#46f0a0',fillOpacity:.55,interactive:false}).addTo(M.dots)}
+  const c=COL[target.kind],ll=[target.lat,target.lon];
+  L.circle(ll,{radius:target.kr,color:c,weight:2,dashArray:'4 5',fillColor:c,fillOpacity:.12}).addTo(M.tg);
+  L.polyline([[me.lat,me.lon],ll],{color:c,weight:2,opacity:.6,dashArray:'2 8'}).addTo(M.tg);
+  const mk=L.circleMarker(ll,{radius:9,color:'#07120f',weight:3,fillColor:c,fillOpacity:1}).addTo(M.tg);
+  mk.bindPopup(`<b>${esc(NAMES[target.kind])}</b><br>${target.lat.toFixed(6)}, ${target.lon.toFixed(6)}`);
+  M.map.fitBounds(L.latLngBounds([[me.lat,me.lon],ll]).pad(.35),{maxZoom:17});
+}
+
+// ---- проверка воды: цвет пикселя на тайле OpenStreetMap (вода там #aad3df)
+const tileCache=new Map();
+function tile(z,x,y){
+  const k=z+'/'+x+'/'+y;if(tileCache.has(k))return tileCache.get(k);
+  const p=new Promise(res=>{const im=new Image();im.crossOrigin='anonymous';const t=setTimeout(()=>res(null),6000);
+    im.onload=()=>{clearTimeout(t);try{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);g.getImageData(0,0,1,1);res(g)}catch(e){res(null)}};
+    im.onerror=()=>{clearTimeout(t);res(null)};im.src=`https://tile.openstreetmap.org/${k}.png`});
+  tileCache.set(k,p);return p;
+}
+async function isWater(lat,lon){
+  const z=16,n=2**z,lr=lat*Math.PI/180;
+  const xt=(lon+180)/360*n,yt=(1-Math.log(Math.tan(lr)+1/Math.cos(lr))/Math.PI)/2*n;
+  const tx=Math.floor(xt),ty=Math.floor(yt),px=Math.floor((xt-tx)*256),py=Math.floor((yt-ty)*256);
+  const g=await tile(z,tx,ty);if(!g)return null;
+  let w=0,t=0;
+  for(const dx of[-4,0,4])for(const dy of[-4,0,4]){
+    const d=g.getImageData(Math.min(255,Math.max(0,px+dx)),Math.min(255,Math.max(0,py+dy)),1,1).data;t++;
+    if(Math.abs(d[0]-170)<16&&Math.abs(d[1]-211)<16&&Math.abs(d[2]-223)<16)w++;
+  }
+  return w>t/2;
+}
+
+// ---- генерация: кандидаты по убыванию силы
+function candidates(){
   const N=Math.round(Math.min(4000,600+R/3));
   pts=[];
   for(let i=0;i<N;i++){const a=rnd()*2*Math.PI,r=R*Math.sqrt(rnd());pts.push([r*Math.cos(a),r*Math.sin(a)])}
-  if(type==='random'){const p=pts[Math.floor(rnd()*N)];return finish('random',p[0],p[1],null,R/12)}
-  const kr=R/9,exp=N*(kr*kr)/(R*R),G=36;let best=null,worst=null;
+  if(type==='random'){const kr=R/12;return pts.slice(0,25).map(p=>({kind:'random',x:p[0],y:p[1],stats:null,kr}))}
+  const kr=R/9,exp=N*(kr*kr)/(R*R),G=36,cells=[];
   for(let gx=0;gx<G;gx++)for(let gy=0;gy<G;gy++){
     const cx=-R+(gx+.5)*2*R/G,cy=-R+(gy+.5)*2*R/G;
     if(Math.hypot(cx,cy)>R-kr)continue;
     let c=0,sx=0,sy=0;
     for(const p of pts){const dx=p[0]-cx,dy=p[1]-cy;if(dx*dx+dy*dy<kr*kr){c++;sx+=p[0];sy+=p[1]}}
-    if(!best||c>best.c)best={c,x:c?sx/c:cx,y:c?sy/c:cy};
-    if(!worst||c<worst.c)worst={c,x:cx,y:cy};
+    cells.push({c,cx,cy,mx:c?sx/c:cx,my:c?sy/c:cy});
   }
   const z=c=>(c-exp)/Math.sqrt(exp);
-  let kind=type;
-  if(type==='anomaly')kind=Math.abs(z(best.c))>=Math.abs(z(worst.c))?'attractor':'void';
-  const p=kind==='attractor'?best:worst;
-  return finish(kind,p.x,p.y,{power:p.c/exp,z:z(p.c),c:p.c,exp},kr);
+  const st=c=>({power:c/exp,z:z(c),c,exp});
+  const A=cells.map(e=>({kind:'attractor',x:e.mx,y:e.my,stats:st(e.c),kr}));
+  const V=cells.map(e=>({kind:'void',x:e.cx,y:e.cy,stats:st(e.c),kr}));
+  let list=type==='attractor'?A.sort((a,b)=>b.stats.c-a.stats.c):type==='void'?V.sort((a,b)=>a.stats.c-b.stats.c):A.concat(V).sort((a,b)=>Math.abs(b.stats.z)-Math.abs(a.stats.z));
+  const out=[];
+  for(const c of list){if(out.every(o=>Math.hypot(o.x-c.x,o.y-c.y)>kr*.9))out.push(c);if(out.length>=25)break}
+  return out;
 }
-function finish(kind,x,y,stats,kr){
-  const ll=toLL(x,y);
-  target={...ll,x,y,kind,asked:type,stats,kr,intent:$('intent').value.trim(),t:Date.now(),note:''};
-  showResult();saveLog();
+async function generate(){
+  const list=candidates();let pick=null,skipped=0,unknown=false;
+  if($('noWater').checked){
+    for(let i=0;i<list.length;i++){
+      $('st').textContent=`Проверяю, не в воде ли точка… (${i+1})`;
+      const w=await isWater(...Object.values(toLL(list[i].x,list[i].y)));
+      if(w===null){unknown=true;pick=list[i];break}
+      if(!w){pick=list[i];break}
+      skipped++;
+    }
+    if(!pick){pick=list[0];skipped=-1}
+  }else pick=list[0];
+  const ll=toLL(pick.x,pick.y);
+  target={...ll,...pick,asked:type,intent:$('intent').value.trim(),t:Date.now(),note:'',skipped,unknown};
+  $('st').textContent=acc?`GPS ок, точность ±${Math.round(acc)} м`:'Координаты заданы вручную';
+  showResult();mapResult();saveLog();
 }
-
-// ---- радар
-function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;ctx.setTransform(d,0,0,d,0,0)}
-new ResizeObserver(size).observe(cv);
-function draw(){
-  const W=cv.clientWidth,c=W/2,s=(W/2-14)/R;
-  ctx.clearRect(0,0,W,W);
-  ctx.strokeStyle='#1d3a31';ctx.lineWidth=1;
-  for(let i=1;i<=4;i++){ctx.beginPath();ctx.arc(c,c,(W/2-14)*i/4,0,7);ctx.stroke()}
-  ctx.beginPath();ctx.moveTo(c,14);ctx.lineTo(c,W-14);ctx.moveTo(14,c);ctx.lineTo(W-14,c);ctx.stroke();
-  ctx.fillStyle='#86a99b';ctx.font='600 11px Manrope,sans-serif';ctx.textAlign='center';ctx.fillText('С',c,12);
-  // луч
-  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)sweep+=.025;
-  const g=ctx.createConicGradient?ctx.createConicGradient(sweep,c,c):null;
-  if(g){g.addColorStop(0,'#46f0a033');g.addColorStop(.12,'#46f0a000');g.addColorStop(1,'#46f0a000');ctx.fillStyle=g;ctx.beginPath();ctx.arc(c,c,W/2-14,0,7);ctx.fill()}
-  // точки
-  ctx.fillStyle='#46f0a070';
-  for(const p of pts){ctx.fillRect(c+p[0]*s-1,c-p[1]*s-1,2,2)}
-  // цель
-  if(target){
-    const tx=c+target.x*s,ty=c-target.y*s,col=COL[target.kind];
-    const pulse=(Date.now()/900)%1;
-    ctx.strokeStyle=col;ctx.lineWidth=2;ctx.globalAlpha=1-pulse;
-    ctx.beginPath();ctx.arc(tx,ty,target.kr*s*(.6+pulse*.8),0,7);ctx.stroke();ctx.globalAlpha=1;
-    ctx.beginPath();ctx.arc(tx,ty,target.kr*s,0,7);ctx.setLineDash([4,4]);ctx.stroke();ctx.setLineDash([]);
-    ctx.fillStyle=col;ctx.beginPath();ctx.arc(tx,ty,6,0,7);ctx.fill();
-  }
-  // ты
-  if(me){ctx.fillStyle='#e3f5ec';ctx.beginPath();ctx.arc(c,c,5,0,7);ctx.fill();ctx.strokeStyle='#e3f5ec55';ctx.beginPath();ctx.arc(c,c,10,0,7);ctx.stroke()}
-  requestAnimationFrame(draw);
-}
-size();requestAnimationFrame(draw);
 
 // ---- UI
 function showResult(){
@@ -213,11 +263,15 @@ function showResult(){
   $('rTime').textContent=new Date(t.t).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
   $('rDist').textContent=fmtD(d);
   $('rCoords').textContent=t.lat.toFixed(6)+', '+t.lon.toFixed(6);
-  $('rInfo').textContent=t.stats?`Сила ${t.stats.power.toFixed(2)}×, z = ${t.stats.z.toFixed(2)}. В круге ${t.stats.c} точек при норме ~${t.stats.exp.toFixed(1)}.`:'Чистый случай, без анализа плотности.';
+  let info=t.stats?`Сила ${t.stats.power.toFixed(2)}×, z = ${t.stats.z.toFixed(2)}. В круге ${t.stats.c} точек при норме ~${t.stats.exp.toFixed(1)}.`:'Чистый случай, без анализа плотности.';
+  if(t.skipped>0)info+=` Пропущено точек в воде: ${t.skipped}.`;
+  if(t.skipped<0)info+=' Все варианты оказались в воде, попробуй сдвинуться или уменьшить радиус.';
+  if(t.unknown)info+=' Проверить воду не вышло (нет связи с картой), глянь сам.';
+  $('rInfo').textContent=info;
   $('gmap').href=`https://www.google.com/maps/search/?api=1&query=${t.lat},${t.lon}`;
   $('ymap').href=`https://yandex.ru/maps/?pt=${t.lon},${t.lat}&z=17&l=map`;
   $('note').value=t.note||'';$('arrived').style.display='none';
-  updNav();$('res').scrollIntoView({behavior:'smooth',block:'start'});
+  updNav();
 }
 function updNav(){
   if(!target||!me)return;
@@ -225,13 +279,13 @@ function updNav(){
   $('nDist').textContent=fmtD(d);
   $('nDir').textContent='Направление: '+DIRS[Math.round(b/45)%8]+' ('+Math.round(b)+'°)'+(heading==null?'. Стрелка показывает от севера, включи компас.':'');
   $('arr').style.transform=`rotate(${b-(heading||0)}deg)`;
-  if(d<30){if($('arrived').style.display!=='block'){$('arrived').style.display='block';try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}}
+  if(d<30&&$('arrived').style.display!=='block'){$('arrived').style.display='block';try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
 }
 
-function setMe(lat,lon,acc){
-  me={lat,lon};$('go').disabled=false;
-  $('st').textContent=acc?`GPS ок, точность ±${Math.round(acc)} м`:'Координаты заданы вручную';
-  updNav();
+function setMe(lat,lon,a){
+  me={lat,lon};acc=a;$('go').disabled=busy;
+  if(!busy)$('st').textContent=a?`GPS ок, точность ±${Math.round(a)} м`:'Координаты заданы вручную';
+  mapMe();updNav();
 }
 function startGPS(){
   if(!navigator.geolocation){noGPS('Браузер не даёт геолокацию');return}
@@ -251,9 +305,17 @@ $('retry').onclick=startGPS;
 $('manOk').onclick=()=>{const m=$('man').value.match(/(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)/);if(!m){$('man').focus();return}setMe(+m[1],+m[2],0)};
 
 $('seg').onclick=e=>{const b=e.target.closest('button');if(!b)return;type=b.dataset.t;for(const x of $('seg').children)x.setAttribute('aria-pressed',x===b);$('typeHint').textContent=HINTS[type];try{store&&store.setItem('rn_type',type)}catch(e){}};
-$('rad').oninput=()=>{R=+$('rad').value;$('radV').textContent=fmtD(R);try{store&&store.setItem('rn_r',R)}catch(e){}};
-$('go').onclick=()=>{if(!me)return;$('go').textContent='Считаю…';setTimeout(()=>{generate();$('go').textContent='Сгенерировать заново'},30)};
+$('rad').oninput=()=>{R=+$('rad').value;$('radV').textContent=fmtD(R);if(M.ring)M.ring.setRadius(R);try{store&&store.setItem('rn_r',R)}catch(e){}};
+$('rad').onchange=()=>{if(M.ring&&!target)M.map.fitBounds(M.ring.getBounds(),{padding:[16,16]})};
+$('noWater').onchange=()=>{try{store&&store.setItem('rn_nw',$('noWater').checked?'1':'0')}catch(e){}};
+$('go').onclick=async()=>{
+  if(!me||busy)return;busy=true;$('go').disabled=true;$('go').textContent='Считаю…';
+  try{await generate()}catch(e){$('st').textContent='Ошибка: '+e.message}
+  busy=false;$('go').disabled=false;$('go').textContent='Сгенерировать заново';
+  $('map').scrollIntoView({behavior:'smooth',block:'start'});
+};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('rCoords').textContent);$('copy').textContent='Скопировано'}catch(e){$('copy').textContent='Не вышло'}setTimeout(()=>$('copy').textContent='Копировать',1500)};
+$('follow').onclick=()=>{if(M.map&&me){M.map.setView([me.lat,me.lon],17);$('map').scrollIntoView({behavior:'smooth',block:'start'})}};
 
 // ---- компас
 function onOri(e){let h=null;if(e.webkitCompassHeading!=null)h=e.webkitCompassHeading;else if(e.absolute&&e.alpha!=null)h=360-e.alpha;if(h!=null){heading=h;updNav()}}
@@ -268,15 +330,16 @@ let log=[];try{log=JSON.parse(store&&store.getItem('rn_log')||'[]')}catch(e){log
 function saveLog(){const i=log.findIndex(x=>x.t===target.t);const rec={t:target.t,kind:target.kind,asked:target.asked,lat:target.lat,lon:target.lon,intent:target.intent,note:target.note,power:target.stats?target.stats.power:null};if(i<0)log.unshift(rec);else log[i]=rec;log=log.slice(0,50);try{store&&store.setItem('rn_log',JSON.stringify(log))}catch(e){}renderLog()}
 function renderLog(){
   $('logEmpty').style.display=log.length?'none':'block';
-  $('log').innerHTML=log.map((x,i)=>`<li><div><b>${esc(NAMES[x.kind])}</b>${x.power?' · '+x.power.toFixed(2)+'×':''}<small>${new Date(x.t).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}${x.intent?' · «'+esc(x.intent)+'»':''}</small>${x.note?`<small>Нашёл: ${esc(x.note)}</small>`:''}<a class="hint" style="color:var(--ph)" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${+x.lat},${+x.lon}">${(+x.lat).toFixed(5)}, ${(+x.lon).toFixed(5)}</a></div><button class="x" data-i="${i}" aria-label="Удалить">×</button></li>`).join('');
+  $('log').innerHTML=log.map((x,i)=>`<li><div><b>${esc(NAMES[x.kind]||'')}</b>${x.power?' · '+(+x.power).toFixed(2)+'×':''}<small>${new Date(x.t).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}${x.intent?' · «'+esc(x.intent)+'»':''}</small>${x.note?`<small>Нашёл: ${esc(x.note)}</small>`:''}<a class="hint" style="color:var(--ph)" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${+x.lat},${+x.lon}">${(+x.lat).toFixed(5)}, ${(+x.lon).toFixed(5)}</a></div><button class="x" data-i="${i}" aria-label="Удалить">×</button></li>`).join('');
 }
 $('log').onclick=e=>{const b=e.target.closest('.x');if(!b)return;log.splice(+b.dataset.i,1);try{store&&store.setItem('rn_log',JSON.stringify(log))}catch(e){}renderLog()};
 $('note').oninput=()=>{if(!target)return;target.note=$('note').value;saveLog()};
 
 // ---- старт
-try{const t=store&&store.getItem('rn_type');if(t&&HINTS[t])type=t;const r=+(store&&store.getItem('rn_r'));if(r>=300&&r<=10000)R=r}catch(e){}
+try{const t=store&&store.getItem('rn_type');if(t&&HINTS[t])type=t;const r=+(store&&store.getItem('rn_r'));if(r>=300&&r<=10000)R=r;if(store&&store.getItem('rn_nw')==='0')$('noWater').checked=false}catch(e){}
 for(const x of $('seg').children)x.setAttribute('aria-pressed',x.dataset.t===type);
 $('typeHint').textContent=HINTS[type];$('rad').value=R;$('radV').textContent=fmtD(R);
+if(!window.L)$('map').innerHTML='<p class="hint" style="padding:16px">Карта не загрузилась (нет интернета?). Генерация и навигация всё равно работают.</p>';
 renderLog();startGPS();
 }
 </script>
